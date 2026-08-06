@@ -32,7 +32,7 @@ browser  ──HTTP──>  SvelteKit server  ──JSON-RPC 1.0 over stdio─�
 | Path | Role |
 | --- | --- |
 | `src/lib/server/crs.ts` | Spawns `crs --server`, multiplexes newline-framed JSON-RPC. Singleton cached on `globalThis` so Vite HMR doesn't orphan children. |
-| `src/lib/server/ai.ts` | Provider ladder: Anthropic API → `claude` CLI → none. Also `extractJson`, which salvages JSON from CLI prose. |
+| `src/lib/server/ai.ts` | Provider ladder: Gemini API → Anthropic API → `claude` CLI → none. Also `extractJson`, which salvages JSON from CLI prose. |
 | `src/lib/server/summarize.ts` | Prompt, JSON Schema, disk cache, in-flight job dedupe. |
 | `src/lib/diff.ts` | **Pure.** Diff → files/hunks/lines + GitHub comment positions. |
 | `src/lib/summary.ts` | Briefing zod schema + types. Shared by server and client — deliberately **not** under `$lib/server`, which SvelteKit forbids client code from importing. |
@@ -68,9 +68,24 @@ payload (`src/lib/__fixtures__/diff-lsp-1.diff`) whose two GitHub comments have 
 
 ## AI layer
 
-- Model defaults to `claude-opus-5`. Structured outputs (`output_config.format`) on the API path;
-  the CLI path has no such mode, so the schema goes in the prompt and `extractJson` parses
-  defensively. Both are validated with zod before anything reaches the UI.
+- The ladder is a preference order over the credentials present, chosen once per call — **not** a
+  retry chain. A rung that fails reports its error; it does not silently re-run the briefing on the
+  next rung. `GEMINI_API_KEY` wins over Anthropic when both are set.
+- Models default to `gemini-3.1-pro-preview` (`CRS_GEMINI_MODEL`) and `claude-opus-5`
+  (`CRS_AI_MODEL`, both Claude paths). Structured outputs on both API paths — `responseSchema` for
+  Gemini, `output_config.format` for Anthropic; the CLI path has no such mode, so the schema goes in
+  the prompt and `extractJson` parses defensively. All are validated with zod before anything
+  reaches the UI.
+- The one JSON Schema in `summarize.ts` drives every path. `toGeminiSchema` translates it into
+  Gemini's OpenAPI-3.0 subset at call time rather than keeping a second copy that could drift: it
+  drops keywords Gemini rejects (`additionalProperties`, which every object there sets), upper-cases
+  `type` because it is a proto enum, and adds `propertyOrdering` so fields come back in the order
+  the briefing is meant to be reasoned in.
+- The Gemini path leaves `maxOutputTokens` unset — thinking tokens come out of the same budget, so
+  an answer-sized cap truncates the briefing mid-JSON.
+- Thought-summary parts (`part.thought`) are filtered out of the Gemini response before parsing.
+- The cache key does **not** include the provider, so switching providers serves an existing
+  briefing. Use the regenerate control (`force`) to re-run one against the other provider.
 - **Bump `PROMPT_VERSION` in `summarize.ts` whenever the prompt or schema changes** — it is part of
   the cache key, so stale briefings are otherwise served forever.
 - The cache key hashes title + body + diff, so a push invalidates it automatically.

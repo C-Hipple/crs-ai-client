@@ -29,11 +29,17 @@ npm run build && npm run preview   # production build on :3000
 
 Summaries come from the first available of:
 
-1. **Anthropic API** — used when `ANTHROPIC_API_KEY` (or `ANTHROPIC_AUTH_TOKEN`) is set. Gets real
-   structured outputs, so the response always matches the schema.
-2. **`claude` CLI** — used otherwise, via your existing Claude Code auth. No setup, slightly slower,
-   and the JSON contract is enforced by parsing rather than by the API.
-3. **Nothing** — the briefing panel says so and the server's own plugin output still renders.
+1. **Gemini API** — used when `GEMINI_API_KEY` is set. Structured outputs via `responseSchema`, so
+   the response always matches the schema.
+2. **Anthropic API** — used when `ANTHROPIC_API_KEY` (or `ANTHROPIC_AUTH_TOKEN`) is set. Gets real
+   structured outputs too.
+3. **`claude` CLI** — used when neither key is set, via your existing Claude Code auth. No setup,
+   slightly slower, and the JSON contract is enforced by parsing rather than by the API.
+4. **Nothing** — the briefing panel says so and the server's own plugin output still renders.
+
+This is a preference order over the credentials you have, not a retry chain: whichever rung is
+picked is the one that runs, and its failures are reported rather than quietly re-run on the next
+rung. Set only the key for the provider you want.
 
 Briefings are cached on disk under `.cache/summaries/`, keyed by a hash of the PR title, body, and
 diff. Pushing new commits invalidates the cache; reopening a PR you've already reviewed is instant.
@@ -44,9 +50,12 @@ diff. Pushing new commits invalidates the cache; reopening a PR you've already r
 | --- | --- | --- |
 | `CRS_BIN` | `crs` | Path to the code-review-server binary |
 | `CRS_TIMEOUT_MS` | `120000` | Per-RPC timeout |
-| `CRS_AI_MODEL` | `claude-opus-5` | Model used by both AI paths |
+| `CRS_AI_MODEL` | `claude-opus-5` | Model used by both Claude paths |
+| `CRS_GEMINI_MODEL` | `gemini-3.1-pro-preview` | Model used by the Gemini path |
+| `CRS_GEMINI_BASE_URL` | *(Google's endpoint)* | Gemini API base, for a proxy or a stub |
 | `CRS_CLAUDE_BIN` | *(PATH lookup)* | Explicit path to the `claude` CLI |
 | `CRS_AI_CLI_TIMEOUT_MS` | `300000` | Timeout for a CLI generation |
+| `CRS_AI_HTTP_TIMEOUT_MS` | `600000` | Timeout for a Gemini API generation |
 | `CRS_AI_CACHE_DIR` | `.cache/summaries` | Where briefings are cached |
 
 ## What it does
