@@ -1,0 +1,11 @@
+diff --git a/src/main.rs b/src/main.rs
+index 327b50b..9e7b31e 100644
+--- a/src/main.rs
++++ b/src/main.rs
+
+@@ -77,5 +77,4 @@ async fn main() {
+      Server::new(stdin, stdout, socket)
+          .serve(diff_lsp_service)
+          .await;
+-     println!("Goodbye world.");
+  }
