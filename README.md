@@ -1,2 +1,107 @@
 # crs-ai-client
-A web based code review client which relies heavily on AI tooling
+
+A web client for [code-review-server](https://code-review-server.readthedocs.io/) built around the
+idea that you shouldn't have to read a pull request line by line to review it. Every PR opens with an
+AI briefing — what changed, what could break, which files deserve your attention, and a hover-able
+flowchart of the changed logic — with the diff underneath for when you want it.
+
+## Running it
+
+```bash
+npm install
+npm run dev          # http://localhost:5180
+```
+
+The app spawns `crs --server` itself and talks JSON-RPC 1.0 to it over stdio, so nothing else needs
+to be running. It reads your existing `~/.config/codereviewserver.toml` and `~/.crs` database.
+
+```bash
+npm test             # diff-parser unit tests
+npm run check        # svelte-check
+npm run build && npm run preview   # production build on :3000
+```
+
+## AI providers
+
+Summaries come from the first available of:
+
+1. **Anthropic API** — used when `ANTHROPIC_API_KEY` (or `ANTHROPIC_AUTH_TOKEN`) is set. Gets real
+   structured outputs, so the response always matches the schema.
+2. **`claude` CLI** — used otherwise, via your existing Claude Code auth. No setup, slightly slower,
+   and the JSON contract is enforced by parsing rather than by the API.
+3. **Nothing** — the briefing panel says so and the server's own plugin output still renders.
+
+Briefings are cached on disk under `.cache/summaries/`, keyed by a hash of the PR title, body, and
+diff. Pushing new commits invalidates the cache; reopening a PR you've already reviewed is instant.
+
+### Configuration
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `CRS_BIN` | `crs` | Path to the code-review-server binary |
+| `CRS_TIMEOUT_MS` | `120000` | Per-RPC timeout |
+| `CRS_AI_MODEL` | `claude-opus-5` | Model used by both AI paths |
+| `CRS_CLAUDE_BIN` | *(PATH lookup)* | Explicit path to the `claude` CLI |
+| `CRS_AI_CLI_TIMEOUT_MS` | `300000` | Timeout for a CLI generation |
+| `CRS_AI_CACHE_DIR` | `.cache/summaries` | Where briefings are cached |
+
+## What it does
+
+**Review list** (`/`) — every review the server tracks, in its configured sections, filterable by
+state, repo, author, and text.
+
+**Review page** (`/pr/:owner/:repo/:number`)
+
+- **AI briefing** — TL;DR, risk level, realistic review time, risk-ranked findings anchored to
+  `file:line`, things worth verifying, and a per-file `needs-attention / skim / skip` verdict. Every
+  anchor scrolls the diff to that exact line.
+- **Logic flow** — a mermaid flowchart of the control and data flow through the changed code. Hover
+  any step for an explanation of what it does and why it matters; click to pin it and jump to the
+  code. If the model emits mermaid that won't parse, the explanations render as a list instead.
+- **Server plugins** — output from whatever the crs config runs, alongside the briefing.
+- **Diff** — syntax-highlighted, with existing GitHub comment threads inline, and drafting of new
+  inline comments and a top-level review note.
+
+## Design
+
+The UI follows the Stitch design **"AI-First Dashboard - Gruvbox Dark Edition"** (project
+`13816121129141275770`): a 48px fixed toolbar, a 260px left sidebar, a 320px findings rail, Gruvbox
+Dark tokens, Inter + JetBrains Mono, Material Symbols, and tight 2/4/8px radii. Tokens live in
+`src/app.css` under the design's own Material-style role names, so the mapping back to the source
+stays legible.
+
+Four deliberate deviations, all because the design's control would otherwise be fake or unsafe:
+
+| Design | Here | Why |
+| --- | --- | --- |
+| `Approve` / `Merge PR` buttons | `Sync` | This client has no GitHub write path; a merge button would be dead or dangerous. |
+| `Repositories` / `Analytics` / `Settings` tabs | dropped | No such features — they would be dead links. |
+| `Review Status: 85% Healthy` | risk-level meter | The model reports a risk *level*, not a score. A percentage would be a number nobody computed. |
+| Sidebar `Files / Commits / Checks / AI Audit / Activity` | jump links + the real changed-file list | Same silhouette, but every row does something. |
+
+## Writes
+
+This client is **read plus local drafts**. Comments and review notes are stored by the server as
+local drafts; there is no `SubmitReview` path, so nothing it does can reach GitHub. `Sync` refetches
+a PR from GitHub and is the only outbound call it makes.
+
+## Layout
+
+```
+src/lib/diff.ts              Pure diff parser + GitHub position accounting (unit tested)
+src/lib/summary.ts           Briefing schema, shared by server and client
+src/lib/server/crs.ts        JSON-RPC bridge to the crs subprocess
+src/lib/server/ai.ts         Provider ladder: Anthropic API -> claude CLI -> none
+src/lib/server/summarize.ts  Prompt, JSON schema, disk cache, job dedupe
+src/lib/components/          Briefing, logic diagram, diff view, plugin panel
+src/routes/                  List page, review page, /api/* endpoints
+```
+
+### The part worth knowing about
+
+Comment positions are **diff positions, not line numbers**. GitHub counts from the first `@@` header
+in each file — the next line is position 1, later `@@` headers each consume a position, and the
+counter resets at every `diff --git`. The server also renders its diff as `marker + " " + content`
+(one extra space after the `+`/`-`/space), so stripping only the marker leaves everything indented
+by one. `src/lib/diff.ts` handles both, and `src/lib/diff.test.ts` pins the behaviour against a real
+server payload whose two GitHub comments have known positions.

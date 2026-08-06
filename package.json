@@ -1,0 +1,44 @@
+{
+  "name": "crs-ai-client",
+  "version": "1.0.0",
+  "description": "A web based code review client which relies heavily on AI tooling",
+  "type": "module",
+  "scripts": {
+    "dev": "vite dev",
+    "build": "vite build",
+    "preview": "node build/index.js",
+    "check": "svelte-check --tsconfig ./tsconfig.json",
+    "test": "vitest run"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/C-Hipple/crs-ai-client.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/C-Hipple/crs-ai-client/issues"
+  },
+  "homepage": "https://github.com/C-Hipple/crs-ai-client#readme",
+  "devDependencies": {
+    "@sveltejs/adapter-node": "^5.5.7",
+    "@sveltejs/kit": "^2.70.2",
+    "@sveltejs/vite-plugin-svelte": "^5.1.1",
+    "@types/node": "^26.1.2",
+    "@types/prismjs": "^1.26.6",
+    "svelte": "^5.56.8",
+    "svelte-check": "^4.7.4",
+    "typescript": "^6.0.3",
+    "vite": "^6.4.3",
+    "vitest": "^3.2.7"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^0.115.0",
+    "dompurify": "^3.4.13",
+    "marked": "^18.0.9",
+    "mermaid": "^11.16.1",
+    "prismjs": "^1.30.0",
+    "zod": "^4.4.3"
+  }
+}

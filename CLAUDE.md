@@ -1,0 +1,118 @@
+# crs-ai-client
+
+## Goal
+
+A web client for [code-review-server](https://code-review-server.readthedocs.io/) (`crs`) built on
+one premise: **a reviewer should not have to read a PR line by line to review it.** The AI briefing
+is the product — the diff is the appendix you drop into when the briefing points you somewhere.
+
+Everything on the review page is in service of "where do I actually need to look": risk-ranked
+findings anchored to `file:line`, a hover-able flowchart of the changed logic, and per-file
+needs-attention/skim/skip verdicts that also drive the sidebar and the diff file headers.
+
+## Commands
+
+```bash
+npm run dev      # http://localhost:5180 — spawns `crs --server` itself
+npm test         # vitest; the diff parser is the only unit-tested module and should stay that way
+npm run check    # svelte-check — must stay at 0 errors, 0 warnings
+npm run build    # vite build via adapter-node; `npm run preview` serves it on :3000
+```
+
+There is no separate bridge process to start. The app spawns and owns `crs --server` as a child.
+
+## Architecture
+
+```
+browser  ──HTTP──>  SvelteKit server  ──JSON-RPC 1.0 over stdio──>  crs --server
+                          │
+                          └──> Anthropic API  or  `claude` CLI subprocess
+```
+
+| Path | Role |
+| --- | --- |
+| `src/lib/server/crs.ts` | Spawns `crs --server`, multiplexes newline-framed JSON-RPC. Singleton cached on `globalThis` so Vite HMR doesn't orphan children. |
+| `src/lib/server/ai.ts` | Provider ladder: Anthropic API → `claude` CLI → none. Also `extractJson`, which salvages JSON from CLI prose. |
+| `src/lib/server/summarize.ts` | Prompt, JSON Schema, disk cache, in-flight job dedupe. |
+| `src/lib/diff.ts` | **Pure.** Diff → files/hunks/lines + GitHub comment positions. |
+| `src/lib/summary.ts` | Briefing zod schema + types. Shared by server and client — deliberately **not** under `$lib/server`, which SvelteKit forbids client code from importing. |
+| `src/routes/api/*` | Thin JSON pass-throughs to `crs`. Each returns `{ok, ...}` or `{status, ...}`. |
+| `src/lib/components/` | `FindingsRail` (right rail), `LogicDiagram` (mermaid + hover), `DiffView`, `PluginPanel`, `Markdown`. |
+
+### Read/write split
+
+Reads never block. `GetPR` returns cached server state; the briefing and plugin output arrive by
+polling `/api/summary` and `/api/plugins` from the client.
+
+**This client has no `SubmitReview` path, by design.** Comments and the review note are local drafts
+held by the server. `SyncPR` is the only call that reaches GitHub. Do not add a submit/merge/approve
+control without asking — the UI states in two places that nothing is sent to GitHub.
+
+## Protocol traps
+
+These cost real debugging time. Both are pinned by `src/lib/diff.test.ts` against a verbatim server
+payload (`src/lib/__fixtures__/diff-lsp-1.diff`) whose two GitHub comments have known positions.
+
+1. **Comment positions are diff positions, not line numbers.** GitHub counts from the first `@@` in
+   each file: the next line is position 1, every later line increments, *later `@@` headers each
+   consume a position too*, and the counter resets at each `diff --git`. Lines in the file header
+   block before the first `@@` have no position at all.
+2. **The server's rendered diff is not a raw git patch.** It writes `marker + " " + content` — one
+   extra space after the `+`/`-`/space. Stripping only the marker leaves every line indented by one.
+3. The payload ends with a newline; splitting naively appends a phantom commentable row.
+4. `ReviewItem.tags` is a JSON-encoded array **inside a string**. Use `parseTags()`.
+5. Prefer the [protocol docs](https://code-review-server.readthedocs.io/en/latest/protocol/) over
+   any local `code-review-server` checkout — the installed binary has been newer than the source on
+   disk. Fields the docs describe but an older binary omits (`annotations`, `review_ease`,
+   `changed_files`) are optional in `src/lib/types.ts`; keep new ones optional too.
+
+## AI layer
+
+- Model defaults to `claude-opus-5`. Structured outputs (`output_config.format`) on the API path;
+  the CLI path has no such mode, so the schema goes in the prompt and `extractJson` parses
+  defensively. Both are validated with zod before anything reaches the UI.
+- **Bump `PROMPT_VERSION` in `summarize.ts` whenever the prompt or schema changes** — it is part of
+  the cache key, so stale briefings are otherwise served forever.
+- The cache key hashes title + body + diff, so a push invalidates it automatically.
+- Diffs are budgeted to ~160k chars; oversized files are stubbed and `truncated` is surfaced in the UI.
+- Prompt rules for the mermaid diagram (quoted labels, no parens/brackets in labels, ≤14 nodes, no
+  `subgraph`/`style`/`click`) exist because the model reliably breaks mermaid without them. Invalid
+  mermaid degrades to an explanation list rather than blanking the panel.
+
+### Mermaid node binding
+
+`LogicDiagram` maps rendered SVG nodes back to their explanations by parsing ids of the form
+`<renderId>-flowchart-<key>-<n>` — note the render-id **prefix**, which is why the regex is not
+anchored at the start. A label-text fallback covers id-scheme changes, and if nothing binds the
+component says so instead of rendering a diagram that silently does nothing on hover. That failure
+mode is invisible to unit tests; verify it in a browser.
+
+## UI
+
+Gruvbox Dark, from the Stitch design "AI-First Dashboard - Gruvbox Dark Edition"
+(project `13816121129141275770`). Tokens in `src/app.css` use the design's Material-style role names
+(`--surface-container-high`, `--on-surface-variant`, …) so the mapping back to the source stays
+legible. Dark only. Inter + JetBrains Mono + Material Symbols. Radii are tight: 2/4/8px.
+
+Shell is `.shell` → `.sidebar` (260px) + `main` + `.rail` (320px), under a 48px fixed toolbar. Each
+region scrolls independently; `body` does not scroll.
+
+The design shows `Approve`/`Merge PR` buttons, extra nav tabs, and an "85% Healthy" score. Those are
+deliberately not implemented — the first two have no backing feature, and the model reports a risk
+*level*, not a score, so a percentage would be invented. See the deviations table in `README.md`.
+
+## Conventions
+
+- Svelte 5 runes. Don't name a variable `state` in a component — it breaks `$state` resolution in
+  svelte-check.
+- Untrusted GitHub markdown goes through `Markdown.svelte` (marked + DOMPurify, browser-only). Never
+  `{@html}` server-fetched content directly.
+- Comments explain *why*, not what. Match surrounding density.
+- `npm run check` must be clean before committing.
+
+## Testing
+
+`src/lib/diff.test.ts` covers the only logic subtle enough to need it. Everything else is verified by
+driving headless Chrome over CDP — the mermaid binding bug above got through typecheck and unit
+tests and was only caught in a real browser. When changing the review page, load it and check the
+console before calling it done.
