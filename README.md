@@ -5,6 +5,10 @@ idea that you shouldn't have to read a pull request line by line to review it. E
 AI briefing — what changed, what could break, which files deserve your attention, and a hover-able
 flowchart of the changed logic — with the diff underneath for when you want it.
 
+![The review page: a flowchart of the changed logic, server plugin output and the diff in the centre
+column, risk-ranked findings anchored to file:line in the right rail, and the changed-file list with
+attention verdicts on the left.](docs/review-page.png)
+
 ## Running it
 
 ```bash
