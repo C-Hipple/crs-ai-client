@@ -82,7 +82,9 @@ state, repo, author, and text.
 - **Code peek** — directly under the flowchart, the hunk behind whichever step is hovered or pinned,
   scrolled to the `file:line` that step points at. Reading the flow costs no trip into the diff;
   `Open in diff` is there when you want the full context.
-- **Server plugins** — output from whatever the crs config runs, alongside the briefing.
+- **Server plugins** — output from whatever the crs config runs, collapsed in the left sidebar above
+  the changed-file list. It is reference material rather than something you read every time, so it
+  stays shut until clicked; a red dot on the header means a plugin failed.
 - **Diff** — syntax-highlighted, with existing GitHub comment threads inline, and drafting of new
   inline comments and a top-level review note.
 

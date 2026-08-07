@@ -245,14 +245,18 @@
 			<button class="nav-item" onclick={() => scrollTo('logic-flow')}>
 				<span class="material-symbols-outlined lg">account_tree</span> Logic flow
 			</button>
-			<button class="nav-item" onclick={() => scrollTo('plugins')}>
-				<span class="material-symbols-outlined lg">extension</span> Plugins
-			</button>
 			<button class="nav-item" onclick={() => scrollTo('files')}>
 				<span class="material-symbols-outlined lg">folder_open</span> Files
 				<span class="count">{files.length}</span>
 			</button>
 		</nav>
+
+		<PluginPanel
+			output={plugins}
+			loading={pluginsLoading}
+			error={pluginsError}
+			onRerun={() => loadPlugins(true)}
+		/>
 
 		<div class="files">
 			<p class="section-label">Changed files</p>
@@ -362,15 +366,6 @@
 						</p>
 					</div>
 				{/if}
-			</section>
-
-			<section id="plugins" class="block">
-				<PluginPanel
-					output={plugins}
-					loading={pluginsLoading}
-					error={pluginsError}
-					onRerun={() => loadPlugins(true)}
-				/>
 			</section>
 
 			<section id="files" class="block">

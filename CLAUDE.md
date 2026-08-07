@@ -37,7 +37,7 @@ browser  ──HTTP──>  SvelteKit server  ──JSON-RPC 1.0 over stdio─�
 | `src/lib/diff.ts` | **Pure.** Diff → files/hunks/lines + GitHub comment positions. |
 | `src/lib/summary.ts` | Briefing zod schema + types. Shared by server and client — deliberately **not** under `$lib/server`, which SvelteKit forbids client code from importing. |
 | `src/routes/api/*` | Thin JSON pass-throughs to `crs`. Each returns `{ok, ...}` or `{status, ...}`. |
-| `src/lib/components/` | `FindingsRail` (right rail), `LogicDiagram` (mermaid + hover), `CodePeek` (hunk under the diagram), `DiffView`, `PluginPanel`, `Markdown`. |
+| `src/lib/components/` | `FindingsRail` (right rail), `LogicDiagram` (mermaid + hover), `CodePeek` (hunk under the diagram), `DiffView`, `PluginPanel` (collapsed sidebar disclosure), `Markdown`. |
 
 ### Read/write split
 
@@ -113,6 +113,11 @@ legible. Dark only. Inter + JetBrains Mono + Material Symbols. Radii are tight: 
 
 Shell is `.shell` → `.sidebar` (260px) + `main` + `.rail` (320px), under a 48px fixed toolbar. Each
 region scrolls independently; `body` does not scroll.
+
+`main` is for what you read every time — briefing, logic flow, code peek, diff. Plugin output is
+reference material, so it sits collapsed in the sidebar instead. Anything put in that column has to
+survive 260px: give expanded output `overflow-wrap: anywhere` and a `max-height`, or it pushes the
+changed-file list off the bottom.
 
 The design shows `Approve`/`Merge PR` buttons, extra nav tabs, and an "85% Healthy" score. Those are
 deliberately not implemented — the first two have no backing feature, and the model reports a risk
