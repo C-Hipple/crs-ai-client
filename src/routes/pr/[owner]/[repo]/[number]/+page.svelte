@@ -2,12 +2,13 @@
 	import { onDestroy } from 'svelte';
 	import { fileAnchor, lineAnchor } from '$lib/anchors';
 	import { parseDiff } from '$lib/diff';
+	import CodePeek from '$lib/components/CodePeek.svelte';
 	import DiffView from '$lib/components/DiffView.svelte';
 	import FindingsRail from '$lib/components/FindingsRail.svelte';
 	import LogicDiagram from '$lib/components/LogicDiagram.svelte';
 	import Markdown from '$lib/components/Markdown.svelte';
 	import PluginPanel from '$lib/components/PluginPanel.svelte';
-	import type { SummaryState } from '$lib/summary';
+	import type { DiagramNode, SummaryState } from '$lib/summary';
 	import type { CommentJSON, PRPayload, PluginResult } from '$lib/types';
 	import type { PageData } from './$types';
 
@@ -42,6 +43,14 @@
 	});
 	const diagram = $derived(summary?.status === 'ready' ? summary.record.summary.diagram : null);
 
+	// Which step the code peek under the diagram is showing. Until a step is
+	// hovered it rests on the first one that carries a location, so the panel
+	// opens with code in it rather than an empty prompt.
+	let peekNode = $state<DiagramNode | null>(null);
+	const peekTarget = $derived(
+		peekNode ?? diagram?.nodes?.find((n) => n.file && n.line > 0) ?? null
+	);
+
 	async function fetchSummary(force = false) {
 		try {
 			const res = await fetch('/api/summary', {
@@ -68,6 +77,7 @@
 	function regenerate() {
 		stopTimers();
 		summary = { status: 'pending' };
+		peekNode = null;
 		elapsed = 0;
 		ticker = setInterval(() => (elapsed += 1), 1000);
 		fetchSummary(true);
@@ -78,6 +88,7 @@
 		void refKey;
 		stopTimers();
 		summary = null;
+		peekNode = null;
 		elapsed = 0;
 		feedback = pr.feedback ?? '';
 		ticker = setInterval(() => (elapsed += 1), 1000);
@@ -334,7 +345,13 @@
 					{/if}
 				</header>
 				{#if diagram?.mermaid?.trim()}
-					<LogicDiagram mermaidSource={diagram.mermaid} nodes={diagram.nodes ?? []} onJump={jump} />
+					<LogicDiagram
+						mermaidSource={diagram.mermaid}
+						nodes={diagram.nodes ?? []}
+						onJump={jump}
+						onPeek={(node) => (peekNode = node)}
+					/>
+					<CodePeek {files} target={peekTarget} onJump={jump} />
 				{:else}
 					<div class="placeholder">
 						<span class="material-symbols-outlined">pending</span>

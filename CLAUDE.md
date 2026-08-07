@@ -37,7 +37,7 @@ browser  ──HTTP──>  SvelteKit server  ──JSON-RPC 1.0 over stdio─�
 | `src/lib/diff.ts` | **Pure.** Diff → files/hunks/lines + GitHub comment positions. |
 | `src/lib/summary.ts` | Briefing zod schema + types. Shared by server and client — deliberately **not** under `$lib/server`, which SvelteKit forbids client code from importing. |
 | `src/routes/api/*` | Thin JSON pass-throughs to `crs`. Each returns `{ok, ...}` or `{status, ...}`. |
-| `src/lib/components/` | `FindingsRail` (right rail), `LogicDiagram` (mermaid + hover), `DiffView`, `PluginPanel`, `Markdown`. |
+| `src/lib/components/` | `FindingsRail` (right rail), `LogicDiagram` (mermaid + hover), `CodePeek` (hunk under the diagram), `DiffView`, `PluginPanel`, `Markdown`. |
 
 ### Read/write split
 
@@ -70,7 +70,9 @@ payload (`src/lib/__fixtures__/diff-lsp-1.diff`) whose two GitHub comments have 
 
 - The ladder is a preference order over the credentials present, chosen once per call — **not** a
   retry chain. A rung that fails reports its error; it does not silently re-run the briefing on the
-  next rung. `GEMINI_API_KEY` wins over Anthropic when both are set.
+  next rung. `GEMINI_API_KEY` wins over Anthropic when both are set. `logAiProvider()` prints the
+  chosen rung, its `reason`, and the model to stdout once per process, from `src/hooks.server.ts` —
+  keep every rung's `reason` filled in, since that banner is how a surprising backend gets diagnosed.
 - Models default to `gemini-3.1-pro-preview` (`CRS_GEMINI_MODEL`) and `claude-opus-5`
   (`CRS_AI_MODEL`, both Claude paths). Structured outputs on both API paths — `responseSchema` for
   Gemini, `output_config.format` for Anthropic; the CLI path has no such mode, so the schema goes in

@@ -9,11 +9,13 @@
 	let {
 		mermaidSource,
 		nodes,
-		onJump
+		onJump,
+		onPeek
 	}: {
 		mermaidSource: string;
 		nodes: DiagramNode[];
 		onJump?: (file: string, line: number) => void;
+		onPeek?: (node: DiagramNode) => void;
 	} = $props();
 
 	let host = $state<HTMLDivElement | null>(null);
@@ -27,6 +29,14 @@
 	const byId = $derived(new Map(nodes.map((n) => [n.id, n])));
 	const shownId = $derived(activeId ?? pinnedId);
 	const shown = $derived(shownId ? (byId.get(shownId) ?? null) : null);
+
+	// Feed the code peek below the canvas. Nothing is emitted when the pointer
+	// leaves a step: the last step's code stays up, which reads as a peek that
+	// follows you rather than one that blinks empty between hovers.
+	$effect(() => {
+		const node = shown;
+		if (node?.file) onPeek?.(node);
+	});
 
 	// Mermaid ids look like `<renderId>-flowchart-<key>-<n>`, e.g.
 	// `logic-oqwl7v45-flowchart-A-0`. The render id prefix is why this is not
@@ -68,9 +78,11 @@
 			el.setAttribute('role', 'button');
 			el.setAttribute('aria-label', `${node.title}. ${node.explanation}`);
 
+			// Pin only: the code is already below the canvas, so scrolling the page
+			// down to the diff on click would move it out from under you. The
+			// explanation card's file:line button is the way into the full diff.
 			const activate = () => {
 				pinnedId = pinnedId === key ? null : key;
-				if (node.file && node.line > 0) onJump?.(node.file, node.line);
 			};
 
 			el.addEventListener('mouseenter', () => (activeId = key));
@@ -210,7 +222,7 @@
 					<span class="err">Steps could not be matched to their explanations — listed below.</span>
 				{:else}
 					<span class="material-symbols-outlined sm">pan_tool_alt</span>
-					Hover a step for its explanation; click to pin it and jump to the code.
+					Hover a step for its explanation and its code below; click to pin it.
 				{/if}
 			</span>
 			<button class="ghost tiny" onclick={() => (fullSize = !fullSize)}>

@@ -32,6 +32,8 @@ export interface AiProviderInfo {
 	kind: AiProviderKind;
 	label: string;
 	detail: string;
+	/** Why the ladder stopped here — printed at startup and shown in the UI. */
+	reason: string;
 }
 
 const CLAUDE_MODEL = process.env.CRS_AI_MODEL ?? 'claude-opus-5';
@@ -53,35 +55,89 @@ function whichClaude(): string | null {
 	return null;
 }
 
+/** The keys the two API rungs look for, in ladder order. */
+const NO_KEYS = 'no GEMINI_API_KEY, ANTHROPIC_API_KEY or ANTHROPIC_AUTH_TOKEN';
+
 export function aiProvider(): AiProviderInfo {
 	if (process.env.GEMINI_API_KEY) {
 		return {
 			kind: 'gemini-api',
 			label: 'Gemini API',
-			detail: `${GEMINI_MODEL} via the Gemini API`
+			detail: `${GEMINI_MODEL} via the Gemini API`,
+			reason: 'GEMINI_API_KEY is set, which takes the top rung of the ladder'
 		};
 	}
-	if (process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN) {
+
+	const credential = process.env.ANTHROPIC_API_KEY
+		? 'ANTHROPIC_API_KEY'
+		: process.env.ANTHROPIC_AUTH_TOKEN
+			? 'ANTHROPIC_AUTH_TOKEN'
+			: null;
+
+	if (credential) {
 		return {
 			kind: 'anthropic-api',
 			label: 'Anthropic API',
-			detail: `${CLAUDE_MODEL} via the Messages API`
+			detail: `${CLAUDE_MODEL} via the Messages API`,
+			reason: `no GEMINI_API_KEY, and ${credential} is set — the API path has real structured outputs`
 		};
 	}
+
+	// A CRS_CLAUDE_BIN that points nowhere is a typo, not an absent CLI; say which
+	// of the two happened rather than reporting a bare "not found".
+	const pinned = process.env.CRS_CLAUDE_BIN;
 	const cli = whichClaude();
 	if (cli) {
 		return {
 			kind: 'claude-cli',
 			label: 'Claude CLI',
-			detail: `${cli} (no GEMINI_API_KEY or ANTHROPIC_API_KEY set — using your local Claude Code auth)`
+			detail: `${cli} (no GEMINI_API_KEY or ANTHROPIC_API_KEY set — using your local Claude Code auth)`,
+			reason: pinned
+				? `${NO_KEYS}; CRS_CLAUDE_BIN points at ${cli}`
+				: `${NO_KEYS}; found \`claude\` on PATH at ${cli}`
 		};
 	}
+
 	return {
 		kind: 'none',
 		label: 'Unavailable',
 		detail:
-			'Set GEMINI_API_KEY or ANTHROPIC_API_KEY, or install the `claude` CLI, to enable AI summaries.'
+			'Set GEMINI_API_KEY or ANTHROPIC_API_KEY, or install the `claude` CLI, to enable AI summaries.',
+		reason: pinned
+			? `${NO_KEYS}, and CRS_CLAUDE_BIN=${pinned} does not exist`
+			: `${NO_KEYS}, and no \`claude\` binary on PATH`
 	};
+}
+
+let announced = false;
+
+/**
+ * Print the resolved backend once per process. The ladder in this file picks
+ * silently, and "why is the briefing coming from the CLI / not at all" is the
+ * question that costs the most time when the environment is not what you think.
+ * Vite re-imports modules on HMR, hence the guard.
+ */
+export function logAiProvider(): void {
+	if (announced) return;
+	announced = true;
+
+	const provider = aiProvider();
+
+	console.log(`[crs-ai] AI backend: ${provider.label} — ${provider.detail}`);
+	console.log(`[crs-ai]   why: ${provider.reason}`);
+
+	// Report the model of the rung that was actually picked, and where it came
+	// from — a CRS_AI_MODEL that is being ignored because Gemini won the ladder
+	// is exactly the kind of surprise this banner exists to prevent.
+	if (provider.kind === 'gemini-api') {
+		const source = process.env.CRS_GEMINI_MODEL ? 'from CRS_GEMINI_MODEL' : 'default';
+		console.log(`[crs-ai]   model: ${GEMINI_MODEL} (${source})`);
+	} else if (provider.kind !== 'none') {
+		const source = process.env.CRS_AI_MODEL ? 'from CRS_AI_MODEL' : 'default';
+		console.log(`[crs-ai]   model: ${CLAUDE_MODEL} (${source})`);
+	} else {
+		console.log('[crs-ai]   briefings are disabled; only crs plugin output will be shown');
+	}
 }
 
 export interface GenerateJsonRequest {

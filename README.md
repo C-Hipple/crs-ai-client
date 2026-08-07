@@ -41,6 +41,14 @@ This is a preference order over the credentials you have, not a retry chain: whi
 picked is the one that runs, and its failures are reported rather than quietly re-run on the next
 rung. Set only the key for the provider you want.
 
+The choice is printed to stdout once at startup, with the reason it landed there:
+
+```
+[crs-ai] AI backend: Claude CLI — /home/you/.local/bin/claude (no GEMINI_API_KEY or ANTHROPIC_API_KEY set — using your local Claude Code auth)
+[crs-ai]   why: no GEMINI_API_KEY, ANTHROPIC_API_KEY or ANTHROPIC_AUTH_TOKEN; found `claude` on PATH at /home/you/.local/bin/claude
+[crs-ai]   model: claude-opus-5 (default)
+```
+
 Briefings are cached on disk under `.cache/summaries/`, keyed by a hash of the PR title, body, and
 diff. Pushing new commits invalidates the cache; reopening a PR you've already reviewed is instant.
 
@@ -69,8 +77,11 @@ state, repo, author, and text.
   `file:line`, things worth verifying, and a per-file `needs-attention / skim / skip` verdict. Every
   anchor scrolls the diff to that exact line.
 - **Logic flow** — a mermaid flowchart of the control and data flow through the changed code. Hover
-  any step for an explanation of what it does and why it matters; click to pin it and jump to the
-  code. If the model emits mermaid that won't parse, the explanations render as a list instead.
+  any step for an explanation of what it does and why it matters; click to pin it. If the model emits
+  mermaid that won't parse, the explanations render as a list instead.
+- **Code peek** — directly under the flowchart, the hunk behind whichever step is hovered or pinned,
+  scrolled to the `file:line` that step points at. Reading the flow costs no trip into the diff;
+  `Open in diff` is there when you want the full context.
 - **Server plugins** — output from whatever the crs config runs, alongside the briefing.
 - **Diff** — syntax-highlighted, with existing GitHub comment threads inline, and drafting of new
   inline comments and a top-level review note.
@@ -104,7 +115,7 @@ a PR from GitHub and is the only outbound call it makes.
 src/lib/diff.ts              Pure diff parser + GitHub position accounting (unit tested)
 src/lib/summary.ts           Briefing schema, shared by server and client
 src/lib/server/crs.ts        JSON-RPC bridge to the crs subprocess
-src/lib/server/ai.ts         Provider ladder: Anthropic API -> claude CLI -> none
+src/lib/server/ai.ts         Provider ladder: Gemini API -> Anthropic API -> claude CLI -> none
 src/lib/server/summarize.ts  Prompt, JSON schema, disk cache, job dedupe
 src/lib/components/          Briefing, logic diagram, diff view, plugin panel
 src/routes/                  List page, review page, /api/* endpoints
