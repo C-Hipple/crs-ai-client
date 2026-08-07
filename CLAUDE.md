@@ -7,8 +7,13 @@ one premise: **a reviewer should not have to read a PR line by line to review it
 is the product — the diff is the appendix you drop into when the briefing points you somewhere.
 
 Everything on the review page is in service of "where do I actually need to look": risk-ranked
-findings anchored to `file:line`, a hover-able flowchart of the changed logic, and per-file
-needs-attention/skim/skip verdicts that also drive the sidebar and the diff file headers.
+findings anchored to `file:line`, a hover-able flowchart of the changed logic, ranked code hotspots,
+and per-file needs-attention/skim/skip verdicts that also drive the sidebar and the diff file
+headers.
+
+Findings and hotspots answer different questions and must not be collapsed into one list: a finding
+is a specific objection ("this is wrong"), a hotspot is a region that costs attention to read
+("slow down here"), and a region can be a hotspot with nothing wrong in it at all.
 
 ## Commands
 
@@ -34,10 +39,10 @@ browser  ──HTTP──>  SvelteKit server  ──JSON-RPC 1.0 over stdio─�
 | `src/lib/server/crs.ts` | Spawns `crs --server`, multiplexes newline-framed JSON-RPC. Singleton cached on `globalThis` so Vite HMR doesn't orphan children. |
 | `src/lib/server/ai.ts` | Provider ladder: Gemini API → Anthropic API → `claude` CLI → none. Also `extractJson`, which salvages JSON from CLI prose. |
 | `src/lib/server/summarize.ts` | Prompt, JSON Schema, disk cache, in-flight job dedupe. |
-| `src/lib/diff.ts` | **Pure.** Diff → files/hunks/lines + GitHub comment positions. |
+| `src/lib/diff.ts` | **Pure.** Diff → files/hunks/lines + GitHub comment positions. Also the helpers that turn a model-supplied `file:line` into something real: `matchDiffFile`, `rangeStats`. |
 | `src/lib/summary.ts` | Briefing zod schema + types. Shared by server and client — deliberately **not** under `$lib/server`, which SvelteKit forbids client code from importing. |
 | `src/routes/api/*` | Thin JSON pass-throughs to `crs`. Each returns `{ok, ...}` or `{status, ...}`. |
-| `src/lib/components/` | `FindingsRail` (right rail), `LogicDiagram` (mermaid + hover), `CodePeek` (hunk under the diagram), `DiffView`, `PluginPanel` (collapsed sidebar disclosure), `Markdown`. |
+| `src/lib/components/` | `FindingsRail` (right rail), `LogicDiagram` (mermaid + hover), `CodePeek` (hunk under the diagram), `CodeHotspots` (ranked regions, each expanding its own `CodePeek`), `DiffView`, `PluginPanel` (collapsed sidebar disclosure), `Markdown`. |
 
 ### Read/write split
 
@@ -118,6 +123,10 @@ region scrolls independently; `body` does not scroll.
 reference material, so it sits collapsed in the sidebar instead. Anything put in that column has to
 survive 260px: give expanded output `overflow-wrap: anywhere` and a `max-height`, or it pushes the
 changed-file list off the bottom.
+
+Hotspot cards show `+n/−n` for their region. That is counted from the parsed diff by `rangeStats`,
+never taken from the model — the model supplies the region, the diff supplies the size. Keep it that
+way, for the same reason the risk meter is a level and not a percentage.
 
 The design shows `Approve`/`Merge PR` buttons, extra nav tabs, and an "85% Healthy" score. Those are
 deliberately not implemented — the first two have no backing feature, and the model reports a risk

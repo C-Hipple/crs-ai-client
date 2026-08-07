@@ -83,6 +83,12 @@ state, repo, author, and text.
   scrolled to the `file:line` that step points at. Reading the flow costs no trip into the diff;
   clicking any line in it — or `Open in diff` — jumps to that line in the diff below when you do
   want the full context.
+- **Code hotspots** — under the peek, the regions of the diff that actually cost attention to read,
+  ranked `critical / high / moderate` and tagged with the kind of attention they want (logic, state,
+  concurrency, …). Distinct from the findings rail: a hotspot needs nothing wrong with it, it is an
+  answer to "if I only have fifteen minutes, what do I read?" — tests, generated files and
+  boilerplate are excluded, and a mechanical PR gets an empty list rather than an invented one. Each
+  card carries what to watch for, `+n/−n` counted from the diff itself, and expands into the code.
 - **Server plugins** — output from whatever the crs config runs, collapsed in the left sidebar above
   the changed-file list. It is reference material rather than something you read every time, so it
   stays shut until clicked; a red dot on the header means a plugin failed.
@@ -120,7 +126,7 @@ src/lib/summary.ts           Briefing schema, shared by server and client
 src/lib/server/crs.ts        JSON-RPC bridge to the crs subprocess
 src/lib/server/ai.ts         Provider ladder: Gemini API -> Anthropic API -> claude CLI -> none
 src/lib/server/summarize.ts  Prompt, JSON schema, disk cache, job dedupe
-src/lib/components/          Briefing, logic diagram, diff view, plugin panel
+src/lib/components/          Briefing, logic diagram, code peek, hotspots, diff view, plugin panel
 src/routes/                  List page, review page, /api/* endpoints
 ```
 

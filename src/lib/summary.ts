@@ -12,6 +12,28 @@ export const diagramNodeSchema = z.object({
 	line: z.number()
 });
 
+// A region of the diff that carries review effort — distinct from a key point,
+// which is a specific objection. A hotspot needs nothing to be wrong with it.
+export const hotspotSchema = z.object({
+	title: z.string(),
+	file: z.string(),
+	line: z.number(),
+	end_line: z.number(),
+	heat: z.enum(['critical', 'high', 'moderate']),
+	kind: z.enum([
+		'logic',
+		'state',
+		'error-handling',
+		'concurrency',
+		'interface',
+		'data',
+		'security',
+		'performance'
+	]),
+	why: z.string(),
+	watch_for: z.string()
+});
+
 export const summarySchema = z.object({
 	tldr: z.string(),
 	risk: z.object({
@@ -36,6 +58,7 @@ export const summarySchema = z.object({
 			summary: z.string()
 		})
 	),
+	hotspots: z.array(hotspotSchema),
 	diagram: z.object({
 		mermaid: z.string(),
 		nodes: z.array(diagramNodeSchema)
@@ -43,6 +66,7 @@ export const summarySchema = z.object({
 });
 
 export type DiagramNode = z.infer<typeof diagramNodeSchema>;
+export type Hotspot = z.infer<typeof hotspotSchema>;
 export type Summary = z.infer<typeof summarySchema>;
 export type KeyPoint = Summary['key_points'][number];
 

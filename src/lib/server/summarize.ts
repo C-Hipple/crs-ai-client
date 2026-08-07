@@ -14,7 +14,7 @@ import type { PRPayload } from '$lib/types';
 import { AiUnavailableError, aiProvider, generateJson } from './ai';
 
 /** Bump when the prompt or schema changes so stale cache entries are ignored. */
-const PROMPT_VERSION = 4;
+const PROMPT_VERSION = 5;
 
 /** Roughly 40k tokens of diff; large enough for almost every PR. */
 const DIFF_BUDGET_CHARS = 160_000;
@@ -27,7 +27,16 @@ const CACHE_DIR = process.env.CRS_AI_CACHE_DIR ?? join(process.cwd(), '.cache', 
 const jsonSchema: Record<string, unknown> = {
 	type: 'object',
 	additionalProperties: false,
-	required: ['tldr', 'risk', 'review_minutes', 'key_points', 'questions', 'files', 'diagram'],
+	required: [
+		'tldr',
+		'risk',
+		'review_minutes',
+		'key_points',
+		'questions',
+		'files',
+		'hotspots',
+		'diagram'
+	],
 	properties: {
 		tldr: { type: 'string', description: 'One or two sentences: what this PR actually does.' },
 		risk: {
@@ -78,6 +87,51 @@ const jsonSchema: Record<string, unknown> = {
 				}
 			}
 		},
+		hotspots: {
+			type: 'array',
+			description:
+				'Regions of the diff where the reading effort belongs, most demanding first. 0-5 entries.',
+			items: {
+				type: 'object',
+				additionalProperties: false,
+				required: ['title', 'file', 'line', 'end_line', 'heat', 'kind', 'why', 'watch_for'],
+				properties: {
+					title: {
+						type: 'string',
+						description: 'Short name for the region, e.g. "Backoff reset on retry".'
+					},
+					file: { type: 'string', description: 'Repo-relative path holding the region.' },
+					line: { type: 'integer', description: 'New-side line the region starts at.' },
+					end_line: {
+						type: 'integer',
+						description: 'New-side line it ends at; same as line for a single spot.'
+					},
+					heat: { type: 'string', enum: ['critical', 'high', 'moderate'] },
+					kind: {
+						type: 'string',
+						enum: [
+							'logic',
+							'state',
+							'error-handling',
+							'concurrency',
+							'interface',
+							'data',
+							'security',
+							'performance'
+						],
+						description: 'What kind of attention the region demands.'
+					},
+					why: {
+						type: 'string',
+						description: 'What makes reading this region demanding, 1-2 sentences.'
+					},
+					watch_for: {
+						type: 'string',
+						description: 'The one concrete thing to check while reading it.'
+					}
+				}
+			}
+		},
 		diagram: {
 			type: 'object',
 			additionalProperties: false,
@@ -116,6 +170,18 @@ Write for a peer, not a manager. Be specific and concrete — "the retry loop no
 Severity means: "blocker" — this looks wrong and should change before merge; "concern" — plausible bug, missing test, or risky assumption worth a conversation; "note" — worth knowing while reading, not an objection.
 
 File verdicts mean: "needs-attention" — real logic to check; "skim" — read quickly to confirm it is what it claims; "skip" — mechanical, generated, or trivially correct.
+
+## Code hotspots
+
+Also pick out the regions of this diff where the reading effort actually belongs — the places a reviewer has to slow down because the logic is dense, subtle, or load-bearing. This is not the findings list: nothing has to be wrong with a hotspot. It answers "if I only have fifteen minutes, which parts of this change do I read?".
+
+A hotspot is one contiguous region of one file. Give the new-side start and end lines as they appear in the diff you were shown, and use the same number for both when it is a single spot. Never point at a line that is not in the diff.
+
+Do not nominate tests, fixtures, generated or vendored files, config, lockfiles, imports, renames, formatting, or straight-line boilerplate — unless the test itself is where a tricky contract is written down, in which case say that in "why". A file being large or heavily changed is not on its own a hotspot; a twenty-line state machine outranks a four-hundred-line mechanical rename. Give 0-5 entries, most demanding first, and prefer fewer — if the whole PR is mechanical, return an empty array rather than inventing one.
+
+"heat" means: "critical" — subtle and load-bearing, getting it wrong breaks something that matters; "high" — real logic to hold in your head while reading; "moderate" — worth a careful read, but self-contained.
+
+"why" says what makes the region demanding: the invariant it holds, the state it mutates, the ordering or lifetime it depends on. "watch_for" is the single most useful thing to check while reading it — concrete enough to act on.
 
 ## The logic diagram
 

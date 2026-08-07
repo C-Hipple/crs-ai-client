@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { findByPosition, languageForPath, parseDiff } from './diff';
+import { findByPosition, languageForPath, matchDiffFile, parseDiff, rangeStats } from './diff';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const realDiff = readFileSync(join(here, '__fixtures__', 'diff-lsp-1.diff'), 'utf8');
@@ -169,6 +169,78 @@ describe('parseDiff — file statuses', () => {
 
 	it('returns nothing for an empty diff', () => {
 		expect(parseDiff('')).toEqual([]);
+	});
+});
+
+describe('rangeStats — sizing a hotspot region', () => {
+	// New-side numbering: 10 alpha, 11 gamma, 12 delta, 13 epsilon.
+	const files = parseDiff(
+		[
+			'diff --git a/a.go b/a.go',
+			'--- a/a.go',
+			'+++ b/a.go',
+			'',
+			'@@ -10,3 +10,4 @@',
+			'  alpha', //   new 10
+			'- beta', //    no new number — attributed to 10
+			'+ gamma', //   new 11
+			'  delta', //   new 12
+			'+ epsilon' //  new 13
+		].join('\n')
+	);
+
+	it('counts only the change lines inside the range', () => {
+		expect(rangeStats(files[0], 11, 12)).toEqual({ additions: 1, deletions: 0 });
+	});
+
+	it('attributes a deleted line to the new-side line above it', () => {
+		expect(rangeStats(files[0], 10, 10)).toEqual({ additions: 0, deletions: 1 });
+		expect(rangeStats(files[0], 11, 13)).toEqual({ additions: 2, deletions: 0 });
+	});
+
+	it('is empty for a range outside the diff', () => {
+		expect(rangeStats(files[0], 100, 200)).toEqual({ additions: 0, deletions: 0 });
+	});
+});
+
+describe('matchDiffFile — widening a model-supplied path', () => {
+	const files = parseDiff(
+		[
+			'diff --git a/src/lib/server/ai.ts b/src/lib/server/ai.ts',
+			'--- a/src/lib/server/ai.ts',
+			'+++ b/src/lib/server/ai.ts',
+			'',
+			'@@ -1 +1 @@',
+			'  one',
+			'diff --git a/src/lib/client/ai.ts b/src/lib/client/ai.ts',
+			'--- a/src/lib/client/ai.ts',
+			'+++ b/src/lib/client/ai.ts',
+			'',
+			'@@ -1 +1 @@',
+			'  two',
+			'diff --git a/docs/ai.md b/docs/ai.md',
+			'--- a/docs/ai.md',
+			'+++ b/docs/ai.md',
+			'',
+			'@@ -1 +1 @@',
+			'  three'
+		].join('\n')
+	);
+
+	it('matches exactly, then by suffix', () => {
+		expect(matchDiffFile(files, 'src/lib/server/ai.ts')?.path).toBe('src/lib/server/ai.ts');
+		expect(matchDiffFile(files, './src/lib/server/ai.ts')?.path).toBe('src/lib/server/ai.ts');
+		expect(matchDiffFile(files, 'server/ai.ts')?.path).toBe('src/lib/server/ai.ts');
+	});
+
+	it('falls back to a unique basename', () => {
+		expect(matchDiffFile(files, 'lib/ai.md')?.path).toBe('docs/ai.md');
+	});
+
+	it('gives up rather than guessing between two matches', () => {
+		expect(matchDiffFile(files, 'ai.ts')).toBeNull();
+		expect(matchDiffFile(files, 'nowhere.rs')).toBeNull();
+		expect(matchDiffFile(files, '')).toBeNull();
 	});
 });
 
