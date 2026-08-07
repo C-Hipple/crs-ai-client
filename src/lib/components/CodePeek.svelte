@@ -5,7 +5,13 @@
 	// the flow no longer costs a scroll down into the diff and back.
 	import { onMount } from 'svelte';
 	import { highlight, highlighterReady, loadHighlighter } from '$lib/highlight';
-	import { languageForPath, type DiffFile, type DiffHunk, type DiffLine } from '$lib/diff';
+	import {
+		languageForPath,
+		matchDiffFile,
+		type DiffFile,
+		type DiffHunk,
+		type DiffLine
+	} from '$lib/diff';
 
 	let {
 		files,
@@ -24,27 +30,6 @@
 		await loadHighlighter();
 		highlightReady = highlighterReady();
 	});
-
-	/**
-	 * The model's path does not always match the diff's verbatim — it drops a
-	 * leading `./`, or names the file relative to a subdirectory. Widen from exact
-	 * to suffix to basename, and give up rather than guess between two matches.
-	 */
-	function matchFile(path: string): DiffFile | null {
-		if (!path) return null;
-		const exact = files.find((f) => f.path === path);
-		if (exact) return exact;
-
-		const wanted = path.replace(/^\.?\//, '');
-		const suffix = files.filter(
-			(f) => f.path === wanted || f.path.endsWith(`/${wanted}`) || wanted.endsWith(`/${f.path}`)
-		);
-		if (suffix.length === 1) return suffix[0];
-
-		const base = wanted.split('/').pop();
-		const byBase = files.filter((f) => f.path.split('/').pop() === base);
-		return byBase.length === 1 ? byBase[0] : null;
-	}
 
 	/**
 	 * The hunk holding `line`, focused on that row. New-file numbering first, then
@@ -87,7 +72,7 @@
 
 	const resolved = $derived.by<Resolution | null>(() => {
 		if (!target) return null;
-		const file = matchFile(target.file);
+		const file = matchDiffFile(files, target.file);
 		if (!file) return { kind: 'unknown-file', path: target.file };
 		const found = locate(file, target.line);
 		if (!found) return { kind: 'no-hunks', file };

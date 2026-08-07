@@ -2,6 +2,7 @@
 	import { onDestroy } from 'svelte';
 	import { fileAnchor, lineAnchor } from '$lib/anchors';
 	import { parseDiff } from '$lib/diff';
+	import CodeHotspots from '$lib/components/CodeHotspots.svelte';
 	import CodePeek from '$lib/components/CodePeek.svelte';
 	import DiffView from '$lib/components/DiffView.svelte';
 	import FindingsRail from '$lib/components/FindingsRail.svelte';
@@ -42,6 +43,7 @@
 		return Object.fromEntries(summary.record.summary.files.map((f) => [f.path, f.verdict]));
 	});
 	const diagram = $derived(summary?.status === 'ready' ? summary.record.summary.diagram : null);
+	const hotspots = $derived(summary?.status === 'ready' ? summary.record.summary.hotspots : null);
 
 	// Which step the code peek under the diagram is showing. Until a step is
 	// hovered it rests on the first one that carries a location, so the panel
@@ -245,6 +247,10 @@
 			<button class="nav-item" onclick={() => scrollTo('logic-flow')}>
 				<span class="material-symbols-outlined lg">account_tree</span> Logic flow
 			</button>
+			<button class="nav-item" onclick={() => scrollTo('hotspots')}>
+				<span class="material-symbols-outlined lg">local_fire_department</span> Hotspots
+				{#if hotspots?.length}<span class="count">{hotspots.length}</span>{/if}
+			</button>
 			<button class="nav-item" onclick={() => scrollTo('files')}>
 				<span class="material-symbols-outlined lg">folder_open</span> Files
 				<span class="count">{files.length}</span>
@@ -363,6 +369,30 @@
 							{summary?.status === 'unavailable' || summary?.status === 'error'
 								? 'No diagram — the AI briefing is unavailable.'
 								: 'The logic diagram appears once the briefing finishes.'}
+						</p>
+					</div>
+				{/if}
+			</section>
+
+			<section id="hotspots" class="block">
+				<header>
+					<h3>
+						<span class="material-symbols-outlined">local_fire_department</span>
+						Code hotspots
+					</h3>
+					{#if hotspots?.length}
+						<span class="chip quiet">{hotspots.length} to read closely</span>
+					{/if}
+				</header>
+				{#if hotspots}
+					<CodeHotspots {hotspots} {files} onJump={jump} />
+				{:else}
+					<div class="placeholder">
+						<span class="material-symbols-outlined">pending</span>
+						<p class="small faint">
+							{summary?.status === 'unavailable' || summary?.status === 'error'
+								? 'No hotspots — the AI briefing is unavailable.'
+								: 'Hotspots appear once the briefing finishes.'}
 						</p>
 					</div>
 				{/if}

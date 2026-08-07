@@ -228,6 +228,50 @@ export function diffStats(files: DiffFile[]) {
 	);
 }
 
+/**
+ * Change lines inside a new-side line range, for sizing a region of one file.
+ * A deleted line has no new-side number of its own, so it is attributed to the
+ * last new-side line seen before it — which is where it is drawn in the diff.
+ */
+export function rangeStats(file: DiffFile, startLine: number, endLine: number) {
+	let additions = 0;
+	let deletions = 0;
+
+	for (const hunk of file.hunks) {
+		let cursor = hunk.newStart;
+		for (const line of hunk.lines) {
+			if (line.newLine !== null) cursor = line.newLine;
+			if (cursor < startLine || cursor > endLine) continue;
+			if (line.type === 'add') additions++;
+			else if (line.type === 'del') deletions++;
+		}
+	}
+
+	return { additions, deletions };
+}
+
+/**
+ * Find the file a model-supplied path refers to. The model's path does not
+ * always match the diff's verbatim — it drops a leading `./`, or names the file
+ * relative to a subdirectory. Widen from exact to suffix to basename, and give
+ * up rather than guess between two matches.
+ */
+export function matchDiffFile(files: DiffFile[], path: string): DiffFile | null {
+	if (!path) return null;
+	const exact = files.find((f) => f.path === path);
+	if (exact) return exact;
+
+	const wanted = path.replace(/^\.?\//, '');
+	const suffix = files.filter(
+		(f) => f.path === wanted || f.path.endsWith(`/${wanted}`) || wanted.endsWith(`/${f.path}`)
+	);
+	if (suffix.length === 1) return suffix[0];
+
+	const base = wanted.split('/').pop();
+	const byBase = files.filter((f) => f.path.split('/').pop() === base);
+	return byBase.length === 1 ? byBase[0] : null;
+}
+
 /** Look up a rendered line by the position a comment is anchored to. */
 export function findByPosition(file: DiffFile, position: number): DiffLine | null {
 	for (const h of file.hunks) {
