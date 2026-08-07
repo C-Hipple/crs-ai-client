@@ -59,7 +59,7 @@ diff. Pushing new commits invalidates the cache; reopening a PR you've already r
 | `CRS_BIN` | `crs` | Path to the code-review-server binary |
 | `CRS_TIMEOUT_MS` | `120000` | Per-RPC timeout |
 | `CRS_AI_MODEL` | `claude-opus-5` | Model used by both Claude paths |
-| `CRS_GEMINI_MODEL` | `gemini-3.1-pro-preview` | Model used by the Gemini path |
+| `CRS_GEMINI_MODEL` | `gemini-3.6-flash` | Model used by the Gemini path |
 | `CRS_GEMINI_BASE_URL` | *(Google's endpoint)* | Gemini API base, for a proxy or a stub |
 | `CRS_CLAUDE_BIN` | *(PATH lookup)* | Explicit path to the `claude` CLI |
 | `CRS_AI_CLI_TIMEOUT_MS` | `300000` | Timeout for a CLI generation |

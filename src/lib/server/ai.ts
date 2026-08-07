@@ -37,7 +37,7 @@ export interface AiProviderInfo {
 }
 
 const CLAUDE_MODEL = process.env.CRS_AI_MODEL ?? 'claude-opus-5';
-const GEMINI_MODEL = process.env.CRS_GEMINI_MODEL ?? 'gemini-3.1-pro-preview';
+const GEMINI_MODEL = process.env.CRS_GEMINI_MODEL ?? 'gemini-3.6-flash';
 const GEMINI_BASE_URL =
 	process.env.CRS_GEMINI_BASE_URL ?? 'https://generativelanguage.googleapis.com/v1beta';
 const CLI_TIMEOUT_MS = Number(process.env.CRS_AI_CLI_TIMEOUT_MS ?? 300_000);

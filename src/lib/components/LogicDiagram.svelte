@@ -29,6 +29,8 @@
 	const byId = $derived(new Map(nodes.map((n) => [n.id, n])));
 	const shownId = $derived(activeId ?? pinnedId);
 	const shown = $derived(shownId ? (byId.get(shownId) ?? null) : null);
+	/** A diagram is on screen: the overlay card and the footbar have something to sit on. */
+	const drawn = $derived(!rendering && !renderError);
 
 	// Feed the code peek below the canvas. Nothing is emitted when the pointer
 	// leaves a step: the last step's code stays up, which reads as a peek that
@@ -179,43 +181,50 @@
 </script>
 
 <div class="canvas" class:full={fullSize}>
-	<div class="stage" bind:this={host}></div>
+	<!-- Only the diagram scrolls. The card and the footbar are siblings of the
+	     scroller, not children, so a tall flowchart cannot carry them out of
+	     sight — the card is useless if you have to scroll back up to read it. -->
+	<div class="scroller">
+		<div class="stage" bind:this={host}></div>
 
-	{#if rendering}
-		<p class="hint faint">Drawing the logic flow…</p>
-	{/if}
-
-	{#if renderError}
-		<div class="failure">
-			<p class="err small">
-				<span class="material-symbols-outlined sm">error</span>
-				The model produced a diagram mermaid could not parse.
-			</p>
-			<details>
-				<summary class="small faint">Show the source and the error</summary>
-				<p class="small mono err">{renderError}</p>
-				<pre class="mono small">{mermaidSource}</pre>
-			</details>
-		</div>
-	{:else if !rendering}
-		<!-- The card only exists while a step is hovered or pinned, so it never
-		     sits on top of the diagram at rest. -->
-		{#if shown}
-			<aside class="explain">
-				<h4>{shown.title}</h4>
-				<p>{shown.explanation}</p>
-				{#if shown.file}
-					<button class="tiny mono" onclick={() => onJump?.(shown.file, shown.line)} disabled={!shown.line}>
-						<span class="material-symbols-outlined sm">my_location</span>
-						{shown.file}{shown.line ? `:${shown.line}` : ''}
-					</button>
-				{/if}
-				{#if pinnedId}
-					<p class="faint pinned">Pinned — click the step again to unpin.</p>
-				{/if}
-			</aside>
+		{#if rendering}
+			<p class="hint faint">Drawing the logic flow…</p>
 		{/if}
 
+		{#if renderError}
+			<div class="failure">
+				<p class="err small">
+					<span class="material-symbols-outlined sm">error</span>
+					The model produced a diagram mermaid could not parse.
+				</p>
+				<details>
+					<summary class="small faint">Show the source and the error</summary>
+					<p class="small mono err">{renderError}</p>
+					<pre class="mono small">{mermaidSource}</pre>
+				</details>
+			</div>
+		{/if}
+	</div>
+
+	<!-- The card only exists while a step is hovered or pinned, so it never sits
+	     on top of the diagram at rest. -->
+	{#if drawn && shown}
+		<aside class="explain">
+			<h4>{shown.title}</h4>
+			<p>{shown.explanation}</p>
+			{#if shown.file}
+				<button class="tiny mono" onclick={() => onJump?.(shown.file, shown.line)} disabled={!shown.line}>
+					<span class="material-symbols-outlined sm">my_location</span>
+					{shown.file}{shown.line ? `:${shown.line}` : ''}
+				</button>
+			{/if}
+			{#if pinnedId}
+				<p class="faint pinned">Pinned — click the step again to unpin.</p>
+			{/if}
+		</aside>
+	{/if}
+
+	{#if drawn}
 		<div class="footbar">
 			<span class="hint faint">
 				{#if unbound}
@@ -246,15 +255,21 @@
 <style>
 	.canvas {
 		position: relative;
+		display: flex;
+		flex-direction: column;
 		background: var(--surface-dim);
 		border: 1px solid var(--outline-variant);
 		border-radius: var(--radius-xl);
+		/* Clips the scroller's corners; the frame itself never scrolls. */
+		overflow: hidden;
+	}
+	.scroller {
 		overflow: auto;
 		max-height: 520px;
 		min-height: 140px;
 		padding: 16px;
 	}
-	.canvas.full {
+	.canvas.full .scroller {
 		max-height: none;
 	}
 	.stage {
@@ -269,7 +284,10 @@
 		position: absolute;
 		top: 12px;
 		right: 12px;
+		z-index: 2;
 		width: 250px;
+		max-height: calc(100% - 60px);
+		overflow-y: auto;
 		background: var(--surface-container-high);
 		border: 1px solid var(--outline-variant);
 		border-radius: var(--radius-lg);
@@ -292,12 +310,10 @@
 		margin: 7px 0 0;
 	}
 	.footbar {
-		position: sticky;
-		bottom: -16px;
 		display: flex;
 		align-items: center;
 		gap: 10px;
-		margin: 12px -16px -16px;
+		flex: none;
 		padding: 6px 12px;
 		background: var(--surface-container);
 		border-top: 1px solid var(--outline-variant);

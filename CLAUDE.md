@@ -73,7 +73,7 @@ payload (`src/lib/__fixtures__/diff-lsp-1.diff`) whose two GitHub comments have 
   next rung. `GEMINI_API_KEY` wins over Anthropic when both are set. `logAiProvider()` prints the
   chosen rung, its `reason`, and the model to stdout once per process, from `src/hooks.server.ts` —
   keep every rung's `reason` filled in, since that banner is how a surprising backend gets diagnosed.
-- Models default to `gemini-3.1-pro-preview` (`CRS_GEMINI_MODEL`) and `claude-opus-5`
+- Models default to `gemini-3.6-flash` (`CRS_GEMINI_MODEL`) and `claude-opus-5`
   (`CRS_AI_MODEL`, both Claude paths). Structured outputs on both API paths — `responseSchema` for
   Gemini, `output_config.format` for Anthropic; the CLI path has no such mode, so the schema goes in
   the prompt and `extractJson` parses defensively. All are validated with zod before anything
