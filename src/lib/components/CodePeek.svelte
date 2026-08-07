@@ -101,6 +101,29 @@
 		return { html: highlight(line.text, lang), text: line.text };
 	}
 
+	/**
+	 * The diff anchors rows by their new-file line, so a deleted line has none of
+	 * its own. Borrow the nearest surrounding line that does, which lands you on
+	 * the same change in a modified file; when a whole file was deleted there is
+	 * no such line anywhere and 0 sends you to its header instead.
+	 */
+	function anchorLine(hunk: DiffHunk, index: number): number {
+		for (let i = index; i >= 0; i--) {
+			if (hunk.lines[i].newLine !== null) return hunk.lines[i].newLine!;
+		}
+		for (let i = index + 1; i < hunk.lines.length; i++) {
+			if (hunk.lines[i].newLine !== null) return hunk.lines[i].newLine!;
+		}
+		return 0;
+	}
+
+	function openInDiff(path: string, hunk: DiffHunk, index: number) {
+		// A click that ends a text selection is someone copying code, not asking
+		// to navigate away from it.
+		if (window.getSelection()?.toString()) return;
+		onJump?.(path, anchorLine(hunk, index));
+	}
+
 	// Centre the called-out line inside the box only — scrollIntoView would drag
 	// the whole page along with it, which is exactly what this panel exists to
 	// avoid. Re-runs when highlighting lands, since that shifts row heights.
@@ -153,9 +176,22 @@
 			<table>
 				<tbody>
 					<tr class="hunk"><td colspan="3" class="mono">{resolved.hunk.header}</td></tr>
-					{#each resolved.hunk.lines as line (line.position)}
+					{#each resolved.hunk.lines as line, i (line.position)}
 						{@const r = rendered(line)}
-						<tr class="line {line.type}" class:focus={line.position === resolved.focus}>
+						<tr
+							class="line {line.type}"
+							class:focus={line.position === resolved.focus}
+							role="button"
+							tabindex="0"
+							title="Show this line in the diff"
+							onclick={() => openInDiff(resolved.file.path, resolved.hunk, i)}
+							onkeydown={(e) => {
+								if (e.key === 'Enter' || e.key === ' ') {
+									e.preventDefault();
+									onJump?.(resolved.file.path, anchorLine(resolved.hunk, i));
+								}
+							}}
+						>
 							<td class="num">{line.oldLine ?? ''}</td>
 							<td class="num">{line.newLine ?? ''}</td>
 							<td class="code">
@@ -247,6 +283,16 @@
 		white-space: pre-wrap;
 		overflow-wrap: anywhere;
 		line-height: 1.55;
+	}
+	tr.line {
+		cursor: pointer;
+	}
+	tr.line:hover td {
+		background: var(--surface-variant);
+	}
+	tr.line:focus-visible {
+		outline: 2px solid var(--primary);
+		outline-offset: -2px;
 	}
 	.marker {
 		display: inline-block;
